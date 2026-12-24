@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Adios settings</title><link rel="stylesheet" href="style.css">
+<body><main><h1>Adios settings</h1><p class="dim" id="info"></p>
+<h2>What to block</h2><div id="groups"></div>
+<h2>Extras</h2><div id="extras"></div>
+<h2 id="tally">Tally sign-in</h2><div id="tallybox"></div>
+<h2>Sites where ads are allowed</h2><div id="sites"></div><form class="row" id="add"><input type="text" id="site" placeholder="example.com" aria-label="Site to allow"><button style="flex:none">Allow ads here</button></form>
+<h2>Things you hid</h2><div id="hidden"></div>
+<h2>Backup</h2><div class="row"><button id="save">Save settings to a file</button><button id="load">Load settings from a file</button><input type="file" id="file" accept=".json" hidden></div>
+<h2>Updates</h2><p id="upd"></p><div class="row"><button id="check">Check now</button><button id="reload">Reload Adios after replacing the files</button></div>
+</main><script type="module" src="options.js"></script></body></html>

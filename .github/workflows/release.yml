@@ -1,0 +1,26 @@
+name: Build and release
+on:
+  push: { branches: [main] }
+  schedule: [{ cron: '17 3 * * 1' }]   # weekly: picks up fresh filter lists
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Build
+        run: |
+          V="$(date -u +%Y.%-m.%-d).${{ github.run_number }}"
+          echo "V=$V" >> "$GITHUB_ENV"
+          git clone --depth 1 https://github.com/uBlockOrigin/uBOL-home /tmp/ubol
+          npm install && npm update
+          node build/build.mjs /tmp/ubol "$V"
+          cd dist
+          zip -qr adios-ad-blocker.zip adios-ad-blocker
+          zip -qr drops-helper.zip drops-helper
+      - name: Release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "v$V" dist/*.zip --title "v$V" --notes "Fresh filter lists and latest code." --latest
