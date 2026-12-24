@@ -42,3 +42,14 @@ export function collectClaims({ list, got, done, names, drop, channel }) {
   }
   return { got, done };
 }
+
+// Minutes still to watch for each unfinished reward of the drop that's playing. Twitch's progress is read every
+// 10 minutes, so the time watched since then is taken off as well.
+export function timeLeft({ drop, got = [], items = [], readAt = 0, started, now, paused = false }) {
+  return drop.rewards.filter((r, i) => !got.includes(i)).map(r => {
+    const p = items.find(x => same(x.name, r.name)), fresh = p && readAt >= started, total = minutes(r.time);
+    const since = paused ? 0 : (now - (fresh ? readAt : started)) / 60e3;
+    return { name: r.name, pct: p?.pct ?? null, left: Math.max(0, Math.round(total * (p ? 1 - Math.min(p.pct, 100) / 100 : 1) - since)) };
+  });
+}
+export const spell = min => { min = Math.round(min); const h = Math.floor(min / 60), m = min % 60; return [h && `${h} h`, (m || !h) && `${m} min`].filter(Boolean).join(' '); };

@@ -1,12 +1,13 @@
 import { downloadUrl } from '../update.js';
+import { spell } from '../rank.js';
 const $ = i => document.getElementById(i), send = m => chrome.runtime.sendMessage(m);
 const el = (t, p = {}, ...k) => { const e = Object.assign(document.createElement(t), p); e.append(...k); return e; };
 const btn = (t, m, p) => el('button', { textContent: t, className: p ? 'p' : '', onclick: async () => { const r = await send(m); if (r?.error) $('sub').textContent = r.error; else setTimeout(draw, 150); } });
 async function draw() {
-  const { settings: o, session: s, progress, tabId, channel, drops, scanning, scanError } = await send({ what: 'state' });
+  const { settings: o, session: s, progress, tabId, channel, drops, scanning, scanError, left } = await send({ what: 'state' });
   if (s) {
     $('head').textContent = `Watching ${s.channel}`;
-    $('sub').textContent = `${s.title ? s.title + '. ' : ''}Stops by ${new Date(s.ends).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    $('sub').textContent = `${s.title ? s.title + '. ' : ''}${left.length ? `About ${spell(Math.max(...left.map(x => x.left)))} left. ` : ''}Stops by ${new Date(s.ends).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
     $('acts').replaceChildren(btn('Show the stream', { what: 'show' }), btn('Stop', { what: 'stop' }, true));
   } else if (channel) {
     $('head').textContent = channel; $('sub').textContent = `Keep this stream running quietly for up to ${o.hours} hours.`;

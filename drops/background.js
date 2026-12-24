@@ -1,5 +1,5 @@
 import { checkUpdate } from './update.js';
-import { rankAll, keyOf, collectClaims, sameStreamer } from './rank.js';
+import { rankAll, keyOf, collectClaims, sameStreamer, timeLeft, spell } from './rank.js';
 import * as tg from './telegram.js';
 const DEFAULTS = { games: [], hours: 4, minimize: true, volume: 3, claim: true, tell: true, silent: false, skipEmotes: false, skipBadges: false, skipWords: '' };
 const get = async k => (await chrome.storage.local.get(k))[k];
@@ -108,7 +108,12 @@ async function allRanked() {
   return rankAll({ list: x.campaigns?.list || [], live: x.live?.on || {}, done: x.done || {}, got: x.got || {}, claimed: x.claimed || [], open: x.open || {}, games: o.games, now: Date.now(), progress: x.progress?.items || [], skip: { emotes: o.skipEmotes, badges: o.skipBadges, words: o.skipWords.split(',').map(w => w.trim()) } });
 }
 const ranked = async () => (await allRanked()).filter(c => !c.why);
-const nice = min => min >= 60 ? `${Math.round(min / 6) / 10} h` : `${Math.round(min)} min`;
+const nice = spell;
+async function remaining() {
+  const s = await session(); if (!s?.drop) return [];
+  const x = await chrome.storage.local.get(['campaigns', 'got', 'progress']), drop = x.campaigns?.list.find(c => keyOf(c) === s.drop);
+  return drop ? timeLeft({ drop, got: x.got?.[s.drop], items: x.progress?.items, readAt: x.progress?.t, started: s.since || s.started, now: Date.now(), paused: !!s.down }) : [];
+}
 const buttonFor = c => ({ text: `Watch ${c.pick.name}: ${c.reward}`.slice(0, 60), go: { a: 'watch', login: c.pick.login, game: c.game, drop: c.key } });
 async function offer(id, title, body, list) {
   const c = list[0];
@@ -133,9 +138,13 @@ async function onPhone(m) {
     return message(`Watching ${m.login}. I’ll tell you when it’s done.`, [{ text: 'Stop', go: { a: 'stop' } }], true);
   }
   if (m.command === '/status') {
-    const s = await session(), p = (await get('progress'))?.items || [];
+    const s = await session(), left = await remaining(), clock = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     if (!s) return message('Nothing is playing. Send /drops to see what’s live.');
-    return message([`Watching ${s.channel}${s.title ? ` for ${s.title}` : ''}.`, ...p.filter(i => i.pct < 100).slice(0, 5).map(i => `${i.name}: ${i.pct}%`)].join('\n'), [{ text: 'Stop', go: { a: 'stop' } }]);
+    const lines = [`Watching ${s.channel}${s.title ? ` for ${s.title}` : ''}.`];
+    for (const x of left) lines.push('', ...(left.length > 1 ? [x.name] : []), x.left > 0 ? `About ${spell(x.left)} left, done around ${clock(Date.now() + x.left * 60e3)}` : 'Should be done. I’ll claim it at the next check.', ...(x.pct != null ? [`${x.pct}% at Twitch’s last count`] : []));
+    if (!left.length) lines.push('', `You started this one yourself, so I don’t know which drop it’s for. It stops at ${clock(s.ends)}.`);
+    if (s.down) lines.push('', 'The stream isn’t playing right now, so the time isn’t counting. I’m waiting for it to come back.');
+    return message(lines.join('\n'), [{ text: 'Stop', go: { a: 'stop' } }]);
   }
   if (m.command === '/drops') {
     await scan(); await checkLive();
@@ -198,7 +207,7 @@ async function onInventory(m, tabId) {
   if (s.drop && (await get('done') || {})[s.drop]) {
     const more = sameStreamer(await ranked(), s.channel, s.game);              // same streamer, so nothing to ask
     if (!more) return stop(`Finished: ${s.title || 'that drop'}`, { tell: true });
-    await setSession({ ...await session(), drop: more.key, title: more.reward, ends: limitFor(more.need), lastMove: Date.now(), warned: false });
+    await setSession({ ...await session(), drop: more.key, title: more.reward, since: Date.now(), ends: limitFor(more.need), lastMove: Date.now(), warned: false });
     await log(`Staying on ${s.channel} for ${more.reward}`);
     await message(`Staying on ${s.channel} for ${more.reward}, about ${nice(more.need)} more.`, [], true);
   }
@@ -220,7 +229,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     scanned: () => scanned(m, tabId),
     state: async () => {
       const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-      return { settings: await settings(), session: await session(), progress: await get('progress'), drops: await allRanked(), tg: await tg.state(), allGames: await get('allGames') || [], scanning: !!await get('scan'), scanError: await get('scanError') || '', scannedAt: (await get('campaigns'))?.t, log: await get('log') || [], tabId: tab?.id, channel: channelOf(tab?.url || '') };
+      return { settings: await settings(), session: await session(), progress: await get('progress'), drops: await allRanked(), left: await remaining(), tg: await tg.state(), allGames: await get('allGames') || [], scanning: !!await get('scan'), scanError: await get('scanError') || '', scannedAt: (await get('campaigns'))?.t, log: await get('log') || [], tabId: tab?.id, channel: channelOf(tab?.url || '') };
     },
     start: () => start(m).then(() => true),
     refresh: () => scan(m.force),
